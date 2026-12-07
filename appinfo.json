@@ -1,0 +1,8 @@
+{
+  "name": "GitSprout",
+  "owner": "lenmmirooq", 
+  "description": "Visualize animated file trees with GitSprout.",
+  "visibility": "Public",
+  "license": "AGPL-3.0",
+  "default_branch": "main"
+}
