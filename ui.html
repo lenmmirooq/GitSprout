@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitSprout — Repository Visualizer</title>
+  <style>
+    :root {
+      --bg-canvas: #0b0e14;
+      --bg-panel: rgba(17, 22, 33, 0.86);
+      --bg-elevated: #192132;
+      --border: rgba(255, 255, 255, 0.08);
+      --text-main: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #3fb950;
+      --accent-hover: #46c959;
+      --add: #3fb950;
+      --mod: #58a6ff;
+      --del: #f85149;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-canvas);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Navigation & Repo Bar */
+    header {
+      height: 56px;
+      padding: 0 20px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .repo-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      max-width: 520px;
+    }
+
+    .repo-form input {
+      flex: 1;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .repo-form input:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: #222c42;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #061309;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Main Stage */
+    main {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    canvas#sprout-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating HUD Panels */
+    .hud-card {
+      position: absolute;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Top-Left: File Extension Key */
+    .ext-panel {
+      top: 16px;
+      left: 16px;
+      width: 220px;
+      max-height: calc(100vh - 230px);
+      overflow-y: auto;
+    }
+
+    .panel-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .ext-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ext-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .ext-item:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .ext-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+
+    .ext-count {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    /* Top-Right: Active Commit & Stats */
+    .stats-panel {
+      top: 16px;
+      right: 16px;
+      width: 280px;
+    }
+
+    .commit-date {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .commit-meta {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .metric {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric span:first-child {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .metric span:last-child {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    /* Bottom Dock: Net Commit Trajectory + Timeline */
+    .bottom-dock {
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .trajectory-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .trajectory-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      min-width: 140px;
+    }
+
+    .trajectory-label strong {
+      display: block;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+    }
+
+    canvas#commit-sparkline {
+      flex: 1;
+      height: 36px;
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 6px;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .timeline-slider {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    select.speed-select {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>GitSprout</span>
+    </div>
+
+    <form class="repo-form" id="repo-form">
+      <input
+        type="text"
+        id="repo-input"
+        placeholder="owner/repository or https://github.com"
+        aria-label="Repository URL or slug"
+      />
+      <button type="submit" class="primary">Visualize</button>
+    </form>
+
+    <div class="header-actions">
+      <label for="log-upload" style="cursor:pointer;">
+        <span role="button" tabindex="0" style="display:inline-block;padding:7px 14px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;font-size:0.85rem;">
+          Load Log
+        </span>
+      </label>
+      <input type="file" id="log-upload" accept=".log,.txt,.json" hidden />
+      <button type="button" id="record-btn">Record WebM</button>
+    </div>
+  </header>
+
+  <main>
+    <canvas id="sprout-canvas"></canvas>
+
+    <!-- File Extension Key -->
+    <aside class="hud-card ext-panel" aria-label="File extension legend">
+      <div class="panel-title">
+        <span>Extensions</span>
+        <span id="ext-total">0 types</span>
+      </div>
+      <ul class="ext-list" id="ext-list">
+        <li class="ext-item">
+          <span class="ext-label"><span class="swatch" style="background:#569cd6;"></span>.cpp</span>
+          <span class="ext-count">42</span>
+        </li>
+        <li class="ext-item">
+          <span class="ext-label"><span class="swatch" style="background:#9cdcfe;"></span>.hpp</span>
+          <span class="ext-count">28</span>
+        </li>
+        <li class="ext-item">
+          <span class="ext-label"><span class="swatch" style="background:#f7df1e;"></span>.js</span>
+          <span class="ext-count">19</span>
+        </li>
+      </ul>
+    </aside>
+
+    <!-- Live Date & Repository Counters -->
+    <aside class="hud-card stats-panel" aria-label="Commit telemetry">
+      <div class="commit-date" id="current-date">2026-12-24 12:00 UTC</div>
+      <div class="commit-meta" id="current-commit">Ready — enter a repository or load a log</div>
+      <div class="metric-grid">
+        <div class="metric">
+          <span>Files</span>
+          <span id="stat-files">0</span>
+        </div>
+        <div class="metric">
+          <span>Authors</span>
+          <span id="stat-authors">0</span>
+        </div>
+        <div class="metric">
+          <span>Commits</span>
+          <span id="stat-commits">0</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Timeline & Net Commit Graph -->
+    <section class="hud-card bottom-dock" aria-label="Playback and commit trajectory">
+      <div class="trajectory-row">
+        <div class="trajectory-label">
+          Net File Delta
+          <strong id="net-delta">+0</strong>
+        </div>
+        <canvas id="commit-sparkline"></canvas>
+      </div>
+
+      <div class="controls-row">
+        <button type="button" id="play-pause-btn">Play</button>
+        <input
+          type="range"
+          id="timeline-scrubber"
+          class="timeline-slider"
+          min="0"
+          max="100"
+          value="0"
+          aria-label="Commit timeline"
+        />
+        <select id="speed-select" class="speed-select" aria-label="Playback speed">
+          <option value="1">1x</option>
+          2x
+          5x
+          10x
+
+          Reset View
